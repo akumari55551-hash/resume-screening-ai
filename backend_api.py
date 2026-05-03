@@ -104,6 +104,124 @@ def calculate_skill_score(found_skills, job_description):
     matched = len([s for s in found_skills if s in jd_skills])
     return matched / len(jd_skills) if jd_skills else 0
 
+def generate_resume_advice(resume_text, job_description=""):
+    """Generate comprehensive resume improvement advice"""
+    
+    advice = {
+        "strengths": [],
+        "improvements": [],
+        "missing_elements": [],
+        "recommendations": [],
+        "scores": {}
+    }
+    
+    # Extract metrics
+    found_skills = extract_skills(resume_text)
+    years_exp = extract_years_of_experience(resume_text)
+    education_level = extract_education(resume_text)
+    
+    advice["scores"] = {
+        "skills_count": len(found_skills),
+        "experience_years": years_exp,
+        "education_level": education_level,
+        "resume_length": len(resume_text)
+    }
+    
+    # STRENGTHS
+    if len(found_skills) >= 10:
+        advice["strengths"].append("✅ Strong technical skills portfolio - many relevant skills detected")
+    
+    if years_exp >= 5:
+        advice["strengths"].append(f"✅ Solid experience - {years_exp} years detected in resume")
+    
+    if education_level >= 2:
+        edu_map = {1: "Bachelor's", 2: "Master's", 3: "PhD"}
+        advice["strengths"].append(f"✅ Advanced education - {edu_map.get(education_level, 'advanced degree')} degree found")
+    
+    if len(resume_text) >= 3000:
+        advice["strengths"].append("✅ Comprehensive content - resume has substantial detail and information")
+    
+    # Check for action verbs
+    action_verbs = ["developed", "implemented", "designed", "managed", "led", "created", "built", 
+                    "directed", "orchestrated", "championed", "spearheaded", "established", "optimized"]
+    text_lower = resume_text.lower()
+    action_verb_count = sum(1 for verb in action_verbs if verb in text_lower)
+    if action_verb_count >= 10:
+        advice["strengths"].append("✅ Strong action language - uses powerful verbs describing accomplishments")
+    
+    # IMPROVEMENTS
+    if len(found_skills) < 5:
+        advice["improvements"].append("⚠️ Limited skills mentioned - expand section with more relevant technical skills")
+    
+    if len(found_skills) < 10 and len(found_skills) >= 5:
+        advice["improvements"].append("⚠️ Consider adding more skills - industry demands diverse skill sets")
+    
+    if years_exp == 0:
+        advice["improvements"].append("⚠️ Experience years not clearly stated - use explicit year/duration mentions like '5+ years'")
+    
+    if years_exp > 0 and years_exp < 2:
+        advice["improvements"].append("⚠️ Limited experience - focus on achievements and learning projects to compensate")
+    
+    if education_level == 0:
+        advice["improvements"].append("⚠️ Education section unclear - explicitly mention degree type (Bachelor's, Master's, etc.)")
+    
+    if len(resume_text) < 2000:
+        advice["improvements"].append("⚠️ Brief resume - consider expanding with more project details and achievements")
+    
+    if action_verb_count < 5:
+        advice["improvements"].append("⚠️ Weak action language - use strong verbs like 'developed', 'implemented', 'orchestrated'")
+    
+    # Check for metrics/quantifiable results
+    if not re.search(r'\b\d{1,3}[%\+\*]\b', resume_text):
+        advice["improvements"].append("⚠️ No quantifiable metrics - add percentages, numbers showing impact (e.g., '+50% efficiency')")
+    
+    if not re.search(r'\$|revenue|growth|reduced|increased|improved', resume_text, re.IGNORECASE):
+        advice["improvements"].append("⚠️ Limited business impact language - highlight cost savings, revenue, or efficiency gains")
+    
+    # MISSING ELEMENTS
+    if "certification" not in resume_text.lower() and "certified" not in resume_text.lower():
+        advice["missing_elements"].append("📌 No certifications mentioned - add relevant professional certifications (AWS, GCP, etc.)")
+    
+    if "project" not in resume_text.lower():
+        advice["missing_elements"].append("📌 Projects section missing - showcase personal/professional projects with GitHub links")
+    
+    if "achievement" not in resume_text.lower() and "award" not in resume_text.lower() and action_verb_count < 3:
+        advice["missing_elements"].append("📌 Achievement highlights weak - add awards, recognition, or major accomplishments")
+    
+    if "github" not in resume_text.lower() and "portfolio" not in resume_text.lower() and "link" not in resume_text.lower():
+        advice["missing_elements"].append("📌 No portfolio/links mentioned - add GitHub, LinkedIn, or portfolio website")
+    
+    if "training" not in resume_text.lower() and "course" not in resume_text.lower() and "learning" not in resume_text.lower():
+        advice["missing_elements"].append("📌 Continuous learning not highlighted - mention courses, training, or certifications")
+    
+    # Job description specific recommendations
+    if job_description:
+        jd_skills = extract_skills(job_description)
+        missing_skills = [s for s in jd_skills if s not in [sk.lower() for sk in found_skills]]
+        
+        if missing_skills:
+            advice["missing_elements"].append(f"📌 Missing required skills: {', '.join(missing_skills[:5])} - add these to resume")
+        
+        if len(found_skills) > 0:
+            match_percentage = (len([s for s in found_skills if s in jd_skills]) / len(jd_skills) * 100) if jd_skills else 0
+            advice["scores"]["job_match_percentage"] = round(match_percentage, 1)
+    
+    # RECOMMENDATIONS
+    advice["recommendations"] = [
+        "✨ Use a clean, ATS-friendly format (standard fonts, minimal graphics)",
+        "✨ Tailor resume for each job - mirror keywords from job description",
+        "✨ Include metrics & ROI - always quantify achievements and impact",
+        "✨ Strong summary/objective - 2-3 lines explaining career goals and value",
+        "✨ Recent experience first - chronological reverse order is preferred",
+        "✨ Technical skills section - clearly list programming languages, tools, frameworks",
+        "✨ Use LinkedIn profile link and GitHub portfolio for tech roles",
+        "✨ Keep to 1-2 pages - focus on relevant, recent experience",
+        "✨ Proofread carefully - spelling/grammar errors hurt your chances",
+        "✨ Keywords matter - include terms from job posting to pass ATS screening"
+    ]
+    
+    return advice
+
 def rank_resumes(job_description, resume_contents, resume_names, weights=None):
     """Rank resumes with comprehensive scoring"""
     if weights is None:
@@ -291,6 +409,33 @@ def scoring_info():
             "education": "Academic qualification level"
         }
     })
+
+@app.route('/api/resume-advice', methods=['POST'])
+def resume_advice():
+    """Get AI-powered resume improvement advice"""
+    try:
+        data = request.get_json()
+        
+        if not data:
+            return jsonify({"error": "No JSON data provided"}), 400
+        
+        resume_text = data.get('resume_text', '').strip()
+        job_description = data.get('job_description', '').strip()
+        
+        if not resume_text:
+            return jsonify({"error": "Resume text is required"}), 400
+        
+        # Generate advice
+        advice = generate_resume_advice(resume_text, job_description)
+        
+        return jsonify({
+            "status": "success",
+            "timestamp": datetime.now().isoformat(),
+            "advice": advice
+        })
+    
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
 
 # ============================================================================
 # ERROR HANDLERS
